@@ -222,6 +222,24 @@ describe('ChatRouter: the streamed answer', () => {
     });
   });
 
+  it('keeps the choices of a question, and only the text ones', async () => {
+    (globalThis as any).fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'application/json' },
+      json: async (): Promise<unknown> => ({
+        message: 'Which port?',
+        blocks: [],
+        choices: ['Wave data for Lyttelton', 3]
+      })
+    }));
+    const router = new ChatRouter(settings, noSignIn, noNotebook);
+
+    const result = await router.route('wave data for the port');
+
+    expect(result.response.choices).toEqual(['Wave data for Lyttelton']);
+  });
+
   it('reads JSON when the server answers with JSON anyway', async () => {
     // An older backend, or a proxy that buffered the stream away.
     const router = new ChatRouter(settings, noSignIn, noNotebook);

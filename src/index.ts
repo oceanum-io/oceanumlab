@@ -352,21 +352,35 @@ export const oceanum_ai_extension: JupyterFrontEndPlugin<void> = {
             current = controller;
             // This run's progress, heard only while it is the current run.
             const report = reporterFor(() => current === controller);
+            // The latest answer's, for the panel to offer under the message.
+            let choices: string[] = [];
             try {
               // Cleared in the `finally` below however this ends, so the last
               // phase does not sit on screen after the answer has arrived --
               // or after Stop.
-              return await runChatLoop(
+              const message = await runChatLoop(
                 prompt,
                 chatHistory,
                 {
-                  route: (p, h, signal) => router.route(p, h, signal, report),
-                  observe: (p, h, runs, signal) => {
+                  route: async (p, h, signal) => {
+                    const routed = await router.route(p, h, signal, report);
+                    choices = routed.response.choices ?? [];
+                    return routed;
+                  },
+                  observe: async (p, h, runs, signal) => {
                     // The agent's turn again: the notebook's "Running the
                     // code…" must not stay up while the agent reads what the
                     // code printed.
                     report({ phase: 'interpreting' });
-                    return router.observe(p, h, runs, signal, report);
+                    const next = await router.observe(
+                      p,
+                      h,
+                      runs,
+                      signal,
+                      report
+                    );
+                    choices = next.choices ?? [];
+                    return next;
                   },
                   place: (response, opts) => {
                     // The notebook's turn, not the agent's. Without this the
@@ -394,11 +408,15 @@ export const oceanum_ai_extension: JupyterFrontEndPlugin<void> = {
                   signal: controller.signal
                 }
               );
+              return {
+                message,
+                choices: controller.signal.aborted ? [] : choices
+              };
             } catch (err) {
               // Anything that failed because the user pressed Stop is not an
               // error to them: the aborted fetch, or its body read.
               if (controller.signal.aborted) {
-                return STOPPED;
+                return { message: STOPPED, choices: [] };
               }
               if (err instanceof ChatRouterError) {
                 Notification.error(err.message, { autoClose: 5000 });

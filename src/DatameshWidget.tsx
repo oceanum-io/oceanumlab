@@ -644,6 +644,12 @@ interface IChatMessage {
   content: string;
 }
 
+/** What 'oceanum-ai:submit-prompt' resolves to; nothing if it failed. */
+interface ISubmitResult {
+  message: string;
+  choices: string[];
+}
+
 interface IAIChatPanelProps {
   commands: CommandRegistry;
   settings: IAiSettings;
@@ -654,6 +660,9 @@ function AIChatPanel({
   settings
 }: IAIChatPanelProps): React.ReactElement | null {
   const [messages, setMessages] = React.useState<IChatMessage[]>([]);
+  // Replies to offer to the latest answer. Not on the message: the messages are
+  // sent back as the chat history.
+  const [choices, setChoices] = React.useState<string[]>([]);
   const [input, setInput] = React.useState('');
   const [loading, setLoading] = React.useState(false);
   const [progress, setProgress] = React.useState<Progress | null>(null);
@@ -762,8 +771,9 @@ function AIChatPanel({
   // land in the new conversation nor end `loading` under a newer request.
   const conversation = React.useRef(0);
 
-  const handleSubmit = async (): Promise<void> => {
-    const prompt = input.trim();
+  // `text` is a picked choice; a half-typed draft is left in the box.
+  const handleSubmit = async (text = input): Promise<void> => {
+    const prompt = text.trim();
     if (!prompt || loading) {
       return;
     }
@@ -774,7 +784,10 @@ function AIChatPanel({
     setHistoryIndex(-1);
     setTempInput('');
 
-    setInput('');
+    if (text === input) {
+      setInput('');
+    }
+    setChoices([]);
     setError(null);
     setMessages(prev => [...prev, { role: 'user', content: prompt }]);
     setProgress(null);
@@ -804,11 +817,12 @@ function AIChatPanel({
         return;
       }
       setContext((after as string | null) ?? null);
-      const explanation = (result as string) ?? '';
+      const answer = result as ISubmitResult | undefined;
       setMessages(prev => [
         ...prev,
-        { role: 'assistant', content: explanation }
+        { role: 'assistant', content: answer?.message ?? '' }
       ]);
+      setChoices(answer?.choices ?? []);
     } catch (err: any) {
       if (mine === conversation.current) {
         setError(err?.message ?? 'An error occurred');
@@ -827,6 +841,7 @@ function AIChatPanel({
     conversation.current += 1;
     const mine = conversation.current;
     setMessages([]);
+    setChoices([]);
     setInput('');
     setError(null);
     setLoading(false);
@@ -932,6 +947,23 @@ function AIChatPanel({
             )}
           </div>
         ))}
+        {choices.length > 0 && (
+          <div
+            className="oceanum-ai-chat-choices"
+            role="group"
+            aria-label="Suggested replies"
+          >
+            {choices.map(choice => (
+              <button
+                key={choice}
+                className="jp-mod-styled oceanum-ai-chat-choice"
+                onClick={() => void handleSubmit(choice)}
+              >
+                {choice}
+              </button>
+            ))}
+          </div>
+        )}
         {loading && (
           <div className="oceanum-ai-chat-message oceanum-ai-chat-message--assistant">
             <span className="oceanum-ai-chat-role">AI</span>
