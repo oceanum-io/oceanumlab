@@ -32,6 +32,11 @@ export interface Block {
 export interface OceanumResponse {
   message: string;
   blocks: Block[];
+  /**
+   * Replies to offer when `message` is a clarifying question, each a complete
+   * request to send unchanged. Absent from an older backend.
+   */
+  choices?: string[];
 }
 
 export interface ChatMessage {
@@ -77,7 +82,13 @@ function asOceanumResponse(data: unknown): OceanumResponse {
         'incompatible version of the chat API.'
     );
   }
-  return { message: body.message, blocks: body.blocks };
+  return {
+    message: body.message,
+    blocks: body.blocks,
+    choices: Array.isArray(body.choices)
+      ? body.choices.filter(choice => typeof choice === 'string')
+      : undefined
+  };
 }
 
 export class ChatRouter {

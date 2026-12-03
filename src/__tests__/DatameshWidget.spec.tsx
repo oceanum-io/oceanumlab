@@ -391,3 +391,74 @@ describe('DatameshConnectWidget: Oceanum AI with the host sign-in', () => {
     expect(requests).toEqual([]);
   });
 });
+
+describe('DatameshConnectWidget: suggested replies', () => {
+  it('sends a picked choice, then offers it no longer', async () => {
+    const oceanum = host({ signedIn: true });
+    const sent: any[] = [];
+    const answers = [
+      {
+        message: 'Which port?',
+        choices: ['Waves at Lyttelton', 'Waves at Bluff']
+      },
+      { message: 'Hs peaked at 3.1 m.', choices: [] },
+      {
+        message: 'Where, again?',
+        choices: ['Waves at Napier', 'Waves at Nelson']
+      }
+    ];
+    oceanum.commands.addCommand('oceanum-ai:chat-context', {
+      execute: () => null
+    });
+    oceanum.commands.addCommand('oceanum-ai:new-chat', {
+      execute: () => null
+    });
+    oceanum.commands.addCommand('oceanum-ai:submit-prompt', {
+      execute: args => {
+        sent.push(args);
+        return answers[sent.length - 1];
+      }
+    });
+    const node = mount(oceanum.commands);
+    const find = <T extends HTMLElement>(selector: string) =>
+      Array.from(node.querySelectorAll<T>(selector));
+    const choices = () => find<HTMLButtonElement>('.oceanum-ai-chat-choice');
+    const send = () => find<HTMLButtonElement>('.oceanum-ai-chat-send')[0];
+    await until(() => expect(chat(node)).not.toBeNull());
+
+    // React listens for the native setter, not for an assignment to `value`.
+    const box = find<HTMLTextAreaElement>('.oceanum-ai-chat-input')[0];
+    const type = (text: string) => {
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        'value'
+      )!.set!.call(box, text);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    type('waves at the port');
+    await until(() => expect(send().disabled).toBe(false));
+    send().click();
+    await until(() => expect(choices()).toHaveLength(2));
+
+    // A half-typed draft survives a picked choice.
+    type('and the period');
+    await until(() => expect(box.value).toBe('and the period'));
+    choices()[1].click();
+    await until(() => expect(node.textContent).toContain('Hs peaked'));
+    expect(box.value).toBe('and the period');
+
+    expect(sent[1].prompt).toBe('Waves at Bluff');
+    // The history the server reads carries no choices.
+    expect(sent[1].chatHistory).toEqual([
+      { role: 'user', content: 'waves at the port' },
+      { role: 'assistant', content: 'Which port?' }
+    ]);
+    expect(choices()).toEqual([]);
+
+    // New chat drops the choices of the conversation it throws away.
+    send().click();
+    await until(() => expect(choices()).toHaveLength(2));
+    find<HTMLButtonElement>('.oceanum-ai-chat-new')[0].click();
+    await until(() => expect(choices()).toEqual([]));
+  });
+});

@@ -398,6 +398,24 @@
   cursor: default;
 }
 
+.oceanum-ai-chat-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* Wrapped, never cut: a click sends exactly what is shown. Over JupyterLab's
+ * own one-line, fixed-height button. */
+.oceanum-ai-chat-choices .oceanum-ai-chat-choice.jp-mod-styled {
+  height: auto;
+  max-width: 100%;
+  padding: 4px 8px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Markdown rendering in AI chat messages */
 .oceanum-ai-markdown {
   white-space: normal;
